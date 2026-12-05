@@ -6,6 +6,7 @@ import {
 import LocalShippingIcon from '@mui/icons-material/LocalShipping';
 import { getDeliverySettings, saveDeliverySettings, calculateDeliveryFee } from '../../services/delivery';
 import type { DeliverySettings } from '../../services/delivery';
+import NumberField from '../../components/NumberField';
 
 const GOLD = '#C9A96E';
 
@@ -142,23 +143,21 @@ export default function DeliverySettings() {
               Test how the current settings apply to a given order.
             </Typography>
 
-            <TextField
+            <NumberField
               label="Order weight"
-              type="number"
               size="small"
               fullWidth
               value={previewWeight}
-              onChange={e => { const v = parseFloat(e.target.value); if (!isNaN(v) && v >= 0) setPreviewWeight(v); }}
+              onValueChange={v => { if (v >= 0) setPreviewWeight(v); }}
               slotProps={{ input: { endAdornment: <InputAdornment position="end">kg</InputAdornment> } }}
               sx={{ mb: 2 }}
             />
-            <TextField
+            <NumberField
               label="Zone ID"
-              type="number"
               size="small"
               fullWidth
               value={previewZone}
-              onChange={e => { const v = parseInt(e.target.value, 10); if (!isNaN(v) && v >= 1) setPreviewZone(v); }}
+              onValueChange={v => { const n = Math.trunc(v); if (n >= 1) setPreviewZone(n); }}
               helperText="From the city's zone_id in the Curfox API"
               sx={{ mb: 3 }}
             />

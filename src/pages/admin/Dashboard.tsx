@@ -213,7 +213,7 @@ export default function Dashboard() {
               <Chip label={monthTitle(thisMonth.month)} size="small" variant="outlined" sx={{ fontWeight: 600 }} />
             </Box>
             <Typography variant="caption" color="text.secondary">
-              Counted on the day the money moved, not when the order was placed. This is cash, not profit.
+              Cash received, dated when it actually arrived. Courier charges are already netted off. Not profit.
             </Typography>
 
             <Grid container spacing={2} sx={{ mt: 0.5 }}>
@@ -222,7 +222,7 @@ export default function Dashboard() {
                   label="Income"
                   value={fmt(thisMonth.income)}
                   color={CASH_IN}
-                  note="Collected from customers, incl. delivery"
+                  note="Settled — courier, cash and bank"
                 />
               </Grid>
               <Grid size={{ xs: 12, sm: 4 }}>
@@ -230,7 +230,7 @@ export default function Dashboard() {
                   label="Expenses"
                   value={fmt(thisMonth.expenses)}
                   color={CASH_OUT}
-                  note={`${fmt(thisMonth.purchaseCost)} stock · ${fmt(thisMonth.shippingCost)} courier`}
+                  note="Stock purchased from suppliers"
                 />
               </Grid>
               <Grid size={{ xs: 12, sm: 4 }}>

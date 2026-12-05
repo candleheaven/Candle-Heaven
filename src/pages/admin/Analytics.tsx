@@ -97,11 +97,9 @@ export default function Analytics() {
     (t, m) => ({
       income: t.income + m.income,
       purchaseCost: t.purchaseCost + m.purchaseCost,
-      shippingCost: t.shippingCost + m.shippingCost,
-      expenses: t.expenses + m.expenses,
       net: t.net + m.net,
     }),
-    { income: 0, purchaseCost: 0, shippingCost: 0, expenses: 0, net: 0 },
+    { income: 0, purchaseCost: 0, net: 0 },
   ), [cashFlow]);
 
   // Summary stats
@@ -283,7 +281,7 @@ export default function Analytics() {
           <Box sx={{ p: 3, pb: 0 }}>
             <Typography variant="h6" sx={{ fontWeight: 600 }}>Money In vs Money Out</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-              Counted on the day the money moved — income when the customer paid, courier fees the same day, purchases on their own date. Not profit.
+              Cash actually received, dated when it arrived — a courier invoice counts on its own date, already net of the courier's charges. Purchases count on their date. Not profit.
               {cashFlow[0]?.month === CASH_FLOW_START_MONTH && ` Starts ${cashFlowStartLabel} — stock carried over when the shop moved onto this app was booked as purchases before then.`}
             </Typography>
             <Divider />
@@ -309,7 +307,7 @@ export default function Analytics() {
             <Table size="small">
               <TableHead>
                 <TableRow sx={{ bgcolor: '#F8F9FA' }}>
-                  {['Month', 'Income', 'Purchases', 'Courier', 'Total Out', 'Net'].map(h => (
+                  {['Month', 'Income Received', 'Purchases', 'Net'].map(h => (
                     <TableCell key={h} sx={{ fontWeight: 700, fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.4, color: 'text.secondary', whiteSpace: 'nowrap' }}>
                       {h}
                     </TableCell>
@@ -322,8 +320,6 @@ export default function Analytics() {
                     <TableCell sx={{ fontWeight: 600 }}>{m.label}</TableCell>
                     <TableCell sx={{ fontFamily: 'monospace', fontWeight: 500 }}>{m.income > 0 ? fmt(m.income) : '—'}</TableCell>
                     <TableCell sx={{ fontFamily: 'monospace', color: 'text.secondary' }}>{m.purchaseCost > 0 ? fmt(m.purchaseCost) : '—'}</TableCell>
-                    <TableCell sx={{ fontFamily: 'monospace', color: 'text.secondary' }}>{m.shippingCost > 0 ? fmt(m.shippingCost) : '—'}</TableCell>
-                    <TableCell sx={{ fontFamily: 'monospace', fontWeight: 500 }}>{m.expenses > 0 ? fmt(m.expenses) : '—'}</TableCell>
                     <TableCell>
                       <Typography
                         variant="body2"
@@ -339,8 +335,6 @@ export default function Analytics() {
                   <TableCell sx={{ fontWeight: 700 }}>Total</TableCell>
                   <TableCell sx={{ fontWeight: 700, fontFamily: 'monospace' }}>{fmt(cashTotals.income)}</TableCell>
                   <TableCell sx={{ fontFamily: 'monospace', color: 'text.secondary' }}>{fmt(cashTotals.purchaseCost)}</TableCell>
-                  <TableCell sx={{ fontFamily: 'monospace', color: 'text.secondary' }}>{fmt(cashTotals.shippingCost)}</TableCell>
-                  <TableCell sx={{ fontWeight: 700, fontFamily: 'monospace' }}>{fmt(cashTotals.expenses)}</TableCell>
                   <TableCell>
                     <Typography variant="body2" sx={{ fontWeight: 700, fontFamily: 'monospace', color: cashTotals.net >= 0 ? 'success.main' : 'error.main' }}>
                       {fmt(cashTotals.net)}

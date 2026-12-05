@@ -12,6 +12,7 @@ import SearchIcon from '@mui/icons-material/Search';
 import AddIcon from '@mui/icons-material/Add';
 import RemoveIcon from '@mui/icons-material/Remove';
 import CloseIcon from '@mui/icons-material/Close';
+import { DeleteOutlined as DeleteOutlineIcon } from '@mui/icons-material';
 import EditIcon from '@mui/icons-material/Edit';
 import PersonIcon from '@mui/icons-material/Person';
 import PhoneIcon from '@mui/icons-material/Phone';
@@ -22,7 +23,8 @@ import SaveIcon from '@mui/icons-material/Save';
 import TrackChangesIcon from '@mui/icons-material/TrackChanges';
 import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
-import { adminGetAllOrders, adminGetAllProducts, adminUpdateOrderStatus, adminUpdateOrderField, adminUpdateOrderItems, getOrderProfitBreakdown, adminRecordPayment, adminMarkOrderUnpaid, adminSetPaymentStatus, adminGetOpenCourierInvoices, adminAssignOrderToInvoice, adminUnassignOrderFromInvoice, type AdminOrder, type OrderProfitBreakdown } from '../../services/admin';
+import NumberField from '../../components/NumberField';
+import { adminGetAllOrders, adminGetAllProducts, adminUpdateOrderStatus, adminUpdateOrderField, adminUpdateOrderItems, getOrderProfitBreakdown, adminRecordPayment, adminMarkOrderUnpaid, adminSetPaymentStatus, adminGetOpenCourierInvoices, adminAssignOrderToInvoice, adminUnassignOrderFromInvoice, adminDeleteOrder, type AdminOrder, type OrderProfitBreakdown } from '../../services/admin';
 import type { PaymentMethod, PaymentInfo, Settlement, FulfillmentType } from '../../types';
 import { trackShipment, createCourierOrder } from '../../services/courier';
 import type { TrackingInfo, CourierOrderInput } from '../../services/courier';
@@ -185,11 +187,30 @@ function calcWeight(order: AdminOrder): number {
   return totalGrams > 0 ? Math.max(0.1, parseFloat((totalGrams / 1000).toFixed(2))) : 0.5;
 }
 
-function buildDescription(order: AdminOrder): string {
-  const parts = order.items.map(item => `${item.name} x${item.quantity}`);
-  const summary = parts.join(', ');
-  return summary.length > 200 ? summary.slice(0, 197) + '…' : summary;
+/**
+ * What the courier sees as the parcel contents. Deliberately generic — the
+ * itemised list used to go here, which exposed what every customer bought to
+ * the courier and anyone handling the parcel.
+ */
+/**
+ * What the courier still has to collect. An order already settled by bank
+ * transfer or cash owes nothing on delivery, and a partial payment leaves only
+ * the remainder — sending the full total would charge the customer twice.
+ */
+function outstandingAmount(order: AdminOrder): number {
+  if (order.paymentStatus === 'paid') return 0;
+  if (order.paymentStatus === 'partially_paid') {
+    return Math.max(0, order.total - (order.paymentInfo?.amount ?? 0));
+  }
+  return order.total;
 }
+
+/**
+ * What the courier sees as the parcel contents. Deliberately generic — the
+ * itemised list used to go here, which told the courier and anyone handling
+ * the parcel exactly what each customer had bought.
+ */
+const PARCEL_DESCRIPTION = 'Candle making supplies';
 
 // ─── Main Component ──────────────────────────────────────────────────────────
 
@@ -219,6 +240,9 @@ export default function OrderList() {
 
   // Return damage dialog state
   const [returnTarget, setReturnTarget] = useState<AdminOrder | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AdminOrder | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const [damageInputs, setDamageInputs] = useState<Record<string, number>>({});
   const [processingReturn, setProcessingReturn] = useState(false);
 
@@ -423,6 +447,23 @@ export default function OrderList() {
     }
   }
 
+  async function handleDeleteOrder() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await adminDeleteOrder(deleteTarget.id);
+      setOrders(os => os.filter(o => o.id !== deleteTarget.id));
+      setSuccessMsg(`Order ${deleteTarget.orderNumber} deleted`);
+      setDeleteTarget(null);
+      setDetailOrder(null);
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Could not delete the order.');
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   function openCourierOrderDialog(order: AdminOrder) {
     setCourierOrderForm({
       orderNo: order.orderNumber,
@@ -433,8 +474,8 @@ export default function OrderList() {
       customerSecondaryPhone: order.customer.secondaryPhone ?? '',
       destinationCityName: order.customer.city,
       destinationStateName: order.customer.district ?? '',
-      cod: order.total,
-      description: buildDescription(order),
+      cod: outstandingAmount(order),
+      description: PARCEL_DESCRIPTION,
       weight: calcWeight(order),
       remark: order.customer.notes ?? '',
     });
@@ -860,11 +901,10 @@ export default function OrderList() {
                             </Box>
                           </TableCell>
                           <TableCell align="right">
-                            <TextField
+                            <NumberField
                               size="small"
-                              type="number"
                               value={item.price}
-                              onChange={e => changeEditItemPrice(item.cartKey, parseFloat(e.target.value) || 0, false)}
+                              onValueChange={v => changeEditItemPrice(item.cartKey, v, false)}
                               sx={{ width: 110 }}
                               slotProps={{ input: { startAdornment: <InputAdornment position="start">LKR</InputAdornment> }, htmlInput: { min: 0, style: { padding: '4px 4px', width: 44 } } }}
                             />
@@ -997,8 +1037,8 @@ export default function OrderList() {
                             </>
                           ) : (
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                              <TextField label="Qty" type="number" size="small" value={addItemSimpleQty}
-                                onChange={e => { const v = parseInt(e.target.value, 10); if (!isNaN(v) && v > 0) setAddItemSimpleQty(v); }}
+                              <NumberField label="Qty" size="small" value={addItemSimpleQty}
+                                onValueChange={v => { const n = Math.trunc(v); if (n > 0) setAddItemSimpleQty(n); }}
                                 slotProps={{ htmlInput: { min: 1 } }} sx={{ width: 80 }} />
                               <Typography variant="body2" color="text.secondary">{addItemProduct.unit}</Typography>
                               <Typography variant="body2" sx={{ fontWeight: 700, ml: 1 }}>= LKR {(addItemProduct.price * addItemSimpleQty).toLocaleString()}</Typography>
@@ -1085,11 +1125,10 @@ export default function OrderList() {
                                   </Box>
                                 </TableCell>
                                 <TableCell align="right">
-                                  <TextField
+                                  <NumberField
                                     size="small"
-                                    type="number"
                                     value={item.price}
-                                    onChange={e => changeEditItemPrice(item.cartKey, parseFloat(e.target.value) || 0, true)}
+                                    onValueChange={v => changeEditItemPrice(item.cartKey, v, true)}
                                     sx={{ width: 110 }}
                                     slotProps={{ input: { startAdornment: <InputAdornment position="start">LKR</InputAdornment> }, htmlInput: { min: 0, style: { padding: '4px 4px', width: 44 } } }}
                                   />
@@ -1120,12 +1159,11 @@ export default function OrderList() {
                           size="small"
                           isOptionEqualToValue={(o, v) => o.id === v.id}
                         />
-                        <TextField
+                        <NumberField
                           label="Qty"
                           size="small"
-                          type="number"
                           value={addPkgQty}
-                          onChange={e => setAddPkgQty(Math.max(1, parseInt(e.target.value) || 1))}
+                          onValueChange={v => setAddPkgQty(Math.max(1, Math.trunc(v)))}
                           sx={{ width: 72 }}
                           slotProps={{ htmlInput: { min: 1 } }}
                         />
@@ -1321,8 +1359,8 @@ export default function OrderList() {
                     onChange={e => setPaymentForm(f => ({ ...f, reference: e.target.value }))}
                     placeholder="Bank ref, cheque #, invoice #" />
                   <Box sx={{ display: 'flex', gap: 1.5 }}>
-                    <TextField label="Amount (LKR)" size="small" type="number" value={paymentForm.amount}
-                      onChange={e => setPaymentForm(f => ({ ...f, amount: parseFloat(e.target.value) || 0 }))}
+                    <NumberField label="Amount (LKR)" size="small" value={paymentForm.amount}
+                      onValueChange={v => setPaymentForm(f => ({ ...f, amount: v }))}
                       slotProps={{ htmlInput: { min: 0, step: 'any' } }}
                       sx={{ flex: 1 }} />
                     <TextField label="Date" size="small" type="date" value={paymentForm.date}
@@ -1540,10 +1578,44 @@ export default function OrderList() {
                 </Box>
               )}
               <Box sx={{ flex: 1 }} />
+              {detailOrder.status === 'cancelled' && (
+                <Button
+                  color="error"
+                  startIcon={<DeleteOutlineIcon fontSize="small" />}
+                  onClick={() => setDeleteTarget(detailOrder)}
+                  sx={{ textTransform: 'none' }}
+                >
+                  Delete
+                </Button>
+              )}
               <Button onClick={() => setDetailOrder(null)}>Close</Button>
             </DialogActions>
           </>
         )}
+      </Dialog>
+
+      {/* ── Delete Order Confirmation ───────────────────────────────────────── */}
+      <Dialog open={Boolean(deleteTarget)} onClose={() => { if (!deleting) { setDeleteTarget(null); setDeleteError(''); } }} maxWidth="xs" fullWidth slotProps={{ paper: { sx: { borderRadius: 3 } } }}>
+        <DialogTitle sx={{ fontWeight: 700 }}>Delete this order?</DialogTitle>
+        <DialogContent>
+          {deleteError && <Alert severity="error" sx={{ mb: 2 }}>{deleteError}</Alert>}
+          <Typography variant="body2" sx={{ mb: 1.5 }}>
+            <strong>{deleteTarget?.orderNumber}</strong> — {deleteTarget?.customer.name}, {deleteTarget && formatCurrency(deleteTarget.total)}
+          </Typography>
+          <Alert severity="warning">
+            This permanently removes the order. It cannot be undone, and the order will no longer
+            appear in any list or report. Stock is unaffected — cancelling already returned it.
+          </Alert>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => { setDeleteTarget(null); setDeleteError(''); }} disabled={deleting}>Cancel</Button>
+          <Button
+            variant="contained" color="error" onClick={handleDeleteOrder} disabled={deleting}
+            startIcon={deleting ? <CircularProgress size={14} color="inherit" /> : <DeleteOutlineIcon fontSize="small" />}
+          >
+            {deleting ? 'Deleting…' : 'Delete permanently'}
+          </Button>
+        </DialogActions>
       </Dialog>
 
       {/* ── Assign Courier Invoice Dialog ────────────────────────────────────── */}
@@ -1758,21 +1830,19 @@ export default function OrderList() {
               </Box>
 
               <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
-                <TextField
+                <NumberField
                   label="COD Amount (LKR)"
                   size="small"
-                  type="number"
                   sx={{ flex: 1, minWidth: 140 }}
                   value={courierOrderForm.cod}
-                  onChange={e => setCourierOrderForm(f => ({ ...f, cod: parseFloat(e.target.value) || 0 }))}
+                  onValueChange={v => setCourierOrderForm(f => ({ ...f, cod: v }))}
                 />
-                <TextField
+                <NumberField
                   label="Weight (kg)"
                   size="small"
-                  type="number"
                   sx={{ flex: 1, minWidth: 120 }}
                   value={courierOrderForm.weight}
-                  onChange={e => setCourierOrderForm(f => ({ ...f, weight: parseFloat(e.target.value) || 0 }))}
+                  onValueChange={v => setCourierOrderForm(f => ({ ...f, weight: v }))}
                   slotProps={{ htmlInput: { step: 0.1, min: 0.1 } }}
                 />
               </Box>

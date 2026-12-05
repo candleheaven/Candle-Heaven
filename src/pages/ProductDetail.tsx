@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import NumberField from '../components/NumberField';
 import {
   Container, Grid, Box, Typography, Button, Chip, Divider,
   TextField, Skeleton, Alert, Breadcrumbs, Link, Stack, List,
@@ -100,13 +101,12 @@ function SimpleQuantityInput({
     <Box>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
         <Typography variant="body2" color="text.secondary" sx={{ minWidth: 70 }}>Quantity</Typography>
-        <TextField
-          type="number"
+        <NumberField
           size="small"
           value={qty}
-          onChange={e => {
-            const v = product.allowDecimal ? parseFloat(e.target.value) : parseInt(e.target.value, 10);
-            if (!isNaN(v) && v >= min) onChange(v);
+          onValueChange={v => {
+            const n = product.allowDecimal ? v : Math.trunc(v);
+            if (n >= min) onChange(n);
           }}
           error={isOverStock}
           slotProps={{ htmlInput: { min, step, max: maxQty, style: { width: 80, textAlign: 'center' } } }}
@@ -483,11 +483,10 @@ function PackSelector({ product }: { product: Product }) {
         <>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2 }}>
             <Typography variant="body2" color="text.secondary" sx={{ minWidth: 70 }}>Quantity</Typography>
-            <TextField
-              type="number"
+            <NumberField
               size="small"
               value={qty}
-              onChange={e => { const v = parseInt(e.target.value, 10); if (!isNaN(v) && v >= 1 && v <= available) setQty(v); }}
+              onValueChange={v => { const n = Math.trunc(v); if (n >= 1 && n <= available) setQty(n); }}
               slotProps={{ htmlInput: { min: 1, max: available, style: { width: 60, textAlign: 'center' } } }}
               sx={{ width: 90 }}
             />

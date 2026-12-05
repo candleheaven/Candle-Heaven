@@ -1,5 +1,5 @@
 import {
-  Drawer, Box, Typography, IconButton, Divider, Button, Stack, Avatar, Badge, TextField,
+  Drawer, Box, Typography, IconButton, Divider, Button, Stack, Avatar, Badge,
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import { DeleteOutlined as DeleteOutlineIcon } from '@mui/icons-material';
@@ -9,6 +9,7 @@ import ShoppingBagOutlinedIcon from '@mui/icons-material/ShoppingBagOutlined';
 import { useNavigate } from 'react-router-dom';
 import { useCart } from '../../context/CartContext';
 import type { CartItem } from '../../types';
+import NumberField from '../NumberField';
 
 function cartItemKey(item: CartItem) {
   return item.cartKey ?? item.productId;
@@ -26,13 +27,11 @@ function QtyControl({ item, onUpdate, onRemove }: {
   if (item.decimalQty) {
     return (
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 1 }}>
-        <TextField
-          type="number"
+        <NumberField
           size="small"
           value={item.quantity}
-          onChange={e => {
-            const v = parseFloat(e.target.value);
-            if (!isNaN(v) && v >= (item.minQty ?? 0.1) && v <= maxQ) onUpdate(k, v);
+          onValueChange={v => {
+            if (v >= (item.minQty ?? 0.1) && v <= maxQ) onUpdate(k, v);
           }}
           slotProps={{ htmlInput: { step: 0.5, min: item.minQty ?? 0.5, max: maxQ < Infinity ? maxQ : undefined, style: { width: 70, textAlign: 'center' } } }}
           sx={{ width: 90 }}

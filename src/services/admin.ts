@@ -445,6 +445,32 @@ export async function adminUpdateOrderItems(
   await updateDoc(doc(db, 'orders', orderId), payload as any);
 }
 
+/**
+ * Permanently remove an order. Only cancelled orders can go: anything else may
+ * still hold stock or money, and a delivered order is the record of a sale.
+ *
+ * Stock is deliberately untouched — leaving STOCK_ACTIVE on the way to
+ * cancelled already restored it, so adjusting again here would double-count.
+ * The year's order-number counter is not rewound either; sequence numbers are
+ * never reused.
+ */
+export async function adminDeleteOrder(orderId: string): Promise<void> {
+  const orders = USE_MOCK
+    ? (JSON.parse(localStorage.getItem(ORDERS_KEY) ?? '[]') as AdminOrder[])
+    : await adminGetAllOrders();
+  const order = orders.find(o => isOrder(o, orderId));
+  if (!order) throw new Error('Order not found.');
+  if (order.status !== 'cancelled') {
+    throw new Error('Only cancelled orders can be deleted.');
+  }
+
+  if (USE_MOCK) {
+    localStorage.setItem(ORDERS_KEY, JSON.stringify(orders.filter(o => !isOrder(o, orderId))));
+    return;
+  }
+  await deleteDoc(doc(db, 'orders', orderId));
+}
+
 export async function adminUpdateOrderField(
   orderId: string,
   fields: Partial<AdminOrder>,
@@ -1287,33 +1313,37 @@ export const CASH_FLOW_START_MONTH = '2026-07';
 export interface CashFlowMonth {
   month: string;        // YYYY-MM
   label: string;        // "Jun 25"
-  income: number;       // collected from customers, incl. the delivery fee charged
+  income: number;       // cash actually received, from settlements
   purchaseCost: number; // stock bought from suppliers
-  shippingCost: number; // paid to the courier
-  expenses: number;     // purchaseCost + shippingCost
+  expenses: number;     // currently purchaseCost alone
   net: number;          // income - expenses
 }
 
 /**
- * Money in vs money out per calendar month, on a cash basis — every figure is
- * dated to the day the money actually moved, not the day the order was placed:
+ * Money in vs money out per calendar month, on a cash basis.
  *
- * - Income is what the customer actually handed over (`paymentInfo.amount`,
- *   or the order total when a payment was flagged without the detail), dated
- *   on `paymentInfo.date`. Unpaid orders contribute nothing whatever their
- *   fulfillment status.
- * - The courier fee for an order is dated the same day its money came in.
- * - A returned parcel collects nothing but is still billed, so its fee is
- *   dated to its courier invoice instead, or to the order date if it never
- *   reached one.
- * - Purchases land on their own date.
+ * Income is taken from Settlement records rather than from orders, because a
+ * settlement is the moment money actually arrives and carries the date it
+ * arrived on:
  *
- * Deliberately not profit: stock cost appears when it was bought rather than
- * when it was sold, so COGS plays no part here. Use getMonthlyStats for margin.
+ * - A courier invoice settlement is the courier remitting COD. Its
+ *   `totalAmount` is what they actually paid over, already net of their
+ *   shipping charges, so the fee is never added as a separate expense — it has
+ *   been deducted before the money reached us. The per-order breakdown lives
+ *   on the Settlements page once an invoice is reconciled.
+ * - Cash and bank settlements are created by adminRecordPayment when a payment
+ *   is recorded against an order, so direct payments are counted the same way.
+ *
+ * An order marked paid is therefore NOT income on its own — the matching
+ * settlement is. That also keeps a courier-invoice payment from being counted
+ * twice, since adminRecordPayment deliberately creates no settlement for one.
+ *
+ * Purchases land on their own date. Deliberately not profit: stock cost
+ * appears when it was bought rather than when it was sold, so COGS plays no
+ * part here. Use getMonthlyStats for margin.
  */
 export async function getCashFlowStats(lookbackMonths = 12): Promise<CashFlowMonth[]> {
-  const [orders, purchases, settlements] = await Promise.all([
-    adminGetAllOrders(),
+  const [purchases, settlements] = await Promise.all([
     adminGetAllPurchases(),
     adminGetAllSettlements(),
   ]);
@@ -1327,53 +1357,30 @@ export async function getCashFlowStats(lookbackMonths = 12): Promise<CashFlowMon
     months.push({ key, label: d.toLocaleDateString('en-GB', { month: 'short', year: '2-digit' }) });
   }
 
-  type Bucket = { income: number; purchaseCost: number; shippingCost: number };
+  type Bucket = { income: number; purchaseCost: number };
   const monthMap = new Map<string, Bucket>();
-  for (const m of months) monthMap.set(m.key, { income: 0, purchaseCost: 0, shippingCost: 0 });
+  for (const m of months) monthMap.set(m.key, { income: 0, purchaseCost: 0 });
 
-  // Drop an amount into the month it was paid or received. Anything dated
-  // outside the lookback window is simply not part of this view.
+  // Drop an amount into the month it moved. Anything dated outside the
+  // lookback window is simply not part of this view.
   function add(date: string | undefined, field: keyof Bucket, amount: number): void {
     if (!date || !amount) return;
     const bucket = monthMap.get(date.slice(0, 7));
     if (bucket) bucket[field] += amount;
   }
 
-  const invoiceDates = new Map(settlements.map(s => [s.id, s.date]));
-
-  for (const order of orders) {
-    if (order.status === 'cancelled') continue;
-    const orderDate = (order.createdAt as string | undefined)?.slice(0, 10);
-    const shipping = orderShippingCost(order);
-
-    if (order.paymentStatus === 'paid' || order.paymentStatus === 'partially_paid') {
-      // adminSetPaymentStatus can flip the flag without recording a payment,
-      // which leaves no date to go on — the order date is the best guess.
-      const paidOn = order.paymentInfo?.date ?? orderDate;
-      add(paidOn, 'income', order.paymentInfo?.amount ?? order.total);
-      add(paidOn, 'shippingCost', shipping);
-      continue;
-    }
-
-    if (order.status === 'returned') {
-      const invoiced = order.courierInvoice && invoiceDates.get(order.courierInvoice.invoiceId);
-      add(invoiced || orderDate, 'shippingCost', shipping);
-    }
-  }
-
+  for (const settlement of settlements) add(settlement.date, 'income', settlement.totalAmount);
   for (const purchase of purchases) add(purchase.date, 'purchaseCost', purchase.totalCost);
 
   return months.map(m => {
     const b = monthMap.get(m.key)!;
-    const expenses = b.purchaseCost + b.shippingCost;
     return {
       month: m.key,
       label: m.label,
       income: Math.round(b.income),
       purchaseCost: Math.round(b.purchaseCost),
-      shippingCost: Math.round(b.shippingCost),
-      expenses: Math.round(expenses),
-      net: Math.round(b.income - expenses),
+      expenses: Math.round(b.purchaseCost),
+      net: Math.round(b.income - b.purchaseCost),
     };
   });
 }

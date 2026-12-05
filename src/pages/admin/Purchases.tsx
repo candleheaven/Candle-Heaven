@@ -19,6 +19,7 @@ import {
   adminGetAllProducts, adminGetAllSuppliers, adminSaveSupplier, adminDeleteSupplier,
 } from '../../services/admin';
 import type { Purchase, PurchaseItem, Product, Supplier } from '../../types';
+import NumberField from '../../components/NumberField';
 
 const NAVY = '#132040';
 
@@ -561,17 +562,17 @@ export default function Purchases() {
                         <Typography variant="caption" color="text.secondary">{item.unit}</Typography>
                       </TableCell>
                       <TableCell align="right">
-                        <TextField
-                          size="small" type="number" value={item.quantity}
-                          onChange={e => updateFormItem(idx, 'quantity', Math.max(0, parseFloat(e.target.value) || 0))}
+                        <NumberField
+                          size="small" value={item.quantity}
+                          onValueChange={v => updateFormItem(idx, 'quantity', Math.max(0, v))}
                           sx={{ width: 90 }}
                           slotProps={{ htmlInput: { min: 0, style: { textAlign: 'right', padding: '4px 6px' } } }}
                         />
                       </TableCell>
                       <TableCell align="right">
-                        <TextField
-                          size="small" type="number" value={item.costPerUnit}
-                          onChange={e => updateFormItem(idx, 'costPerUnit', Math.max(0, parseFloat(e.target.value) || 0))}
+                        <NumberField
+                          size="small" value={item.costPerUnit}
+                          onValueChange={v => updateFormItem(idx, 'costPerUnit', Math.max(0, v))}
                           sx={{ width: 110 }}
                           slotProps={{ input: { startAdornment: <InputAdornment position="start">LKR</InputAdornment> }, htmlInput: { min: 0, step: 'any', style: { padding: '4px 4px', width: 52 } } }}
                         />

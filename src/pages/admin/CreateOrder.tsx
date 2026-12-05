@@ -18,6 +18,7 @@ import { getStates, getCitiesByState } from '../../services/cities';
 import type { CurfoxState, CurfoxCity } from '../../services/cities';
 import { getDeliverySettings, calculateDeliveryFee } from '../../services/delivery';
 import type { Product, OrderStatus, CartItem, CustomerInfo, PriceTier } from '../../types';
+import NumberField from '../../components/NumberField';
 
 const NAVY = '#132040';
 const GOLD = '#C9A96E';
@@ -757,10 +758,10 @@ export default function CreateOrder() {
 
                                 <Divider sx={{ mt: 1.5, mb: 1.5 }} />
                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, justifyContent: 'space-between', flexWrap: 'wrap' }}>
-                                  <TextField
-                                    type="number" size="small" label="Pack Price (LKR)"
+                                  <NumberField
+                                    size="small" label="Pack Price (LKR)"
                                     value={packPrice}
-                                    onChange={e => setPackPrice(Math.max(0, parseFloat(e.target.value) || 0))}
+                                    onValueChange={v => setPackPrice(Math.max(0, v))}
                                     slotProps={{ htmlInput: { min: 0, step: 'any' } }}
                                     sx={{ width: 160 }}
                                   />
@@ -851,11 +852,10 @@ export default function CreateOrder() {
                                       <Typography variant="caption" color="text.secondary">{line.unit}</Typography>
                                     </TableCell>
                                     <TableCell align="center">
-                                      <TextField
-                                        type="number" size="small" value={line.quantity}
-                                        onChange={e => {
-                                          const v = parseFloat(e.target.value);
-                                          if (!isNaN(v) && v > 0)
+                                      <NumberField
+                                        size="small" value={line.quantity}
+                                        onValueChange={v => {
+                                          if (v > 0)
                                             setPackLines(prev => prev.map((l, idx) => idx === i ? { ...l, quantity: v } : l));
                                         }}
                                         slotProps={{ htmlInput: { min: 0.001, step: 'any', style: { width: 70, textAlign: 'center' } } }}
@@ -913,10 +913,10 @@ export default function CreateOrder() {
 
                             <Divider sx={{ mb: 1.5 }} />
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', justifyContent: 'space-between' }}>
-                              <TextField
-                                type="number" size="small" label="Pack Price (LKR)"
+                              <NumberField
+                                size="small" label="Pack Price (LKR)"
                                 value={packPrice}
-                                onChange={e => setPackPrice(Math.max(0, parseFloat(e.target.value) || 0))}
+                                onValueChange={v => setPackPrice(Math.max(0, v))}
                                 slotProps={{ htmlInput: { min: 0, step: 'any' } }}
                                 sx={{ width: 160 }}
                               />
@@ -996,10 +996,10 @@ export default function CreateOrder() {
                     ) : (
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
                         <Typography variant="body2" color="text.secondary">Qty</Typography>
-                        <TextField type="number" size="small" value={simpleQty}
-                          onChange={e => {
-                            const v = selectedProduct.allowDecimal ? parseFloat(e.target.value) : parseInt(e.target.value, 10);
-                            if (!isNaN(v) && v > 0) setSimpleQty(v);
+                        <NumberField size="small" value={simpleQty}
+                          onValueChange={v => {
+                            const n = selectedProduct.allowDecimal ? v : Math.trunc(v);
+                            if (n > 0) setSimpleQty(n);
                           }}
                           slotProps={{ htmlInput: { min: 1, step: selectedProduct.allowDecimal ? 0.5 : 1 } }}
                           sx={{ width: 90 }} />
@@ -1066,11 +1066,8 @@ export default function CreateOrder() {
                                       <RemoveIcon sx={{ fontSize: 14 }} />
                                     </IconButton>
                                   )}
-                                  <TextField type="number" value={item.quantity}
-                                    onChange={e => {
-                                      const v = item.decimalQty ? parseFloat(e.target.value) : parseInt(e.target.value, 10);
-                                      setQty(item.cartKey, isNaN(v) ? 0 : v);
-                                    }}
+                                  <NumberField value={item.quantity}
+                                    onValueChange={v => setQty(item.cartKey, item.decimalQty ? v : Math.trunc(v))}
                                     size="small" sx={{ width: item.decimalQty ? 72 : 48 }}
                                     slotProps={{ htmlInput: { style: { textAlign: 'center', padding: '4px' }, min: step, step } }}
                                   />
@@ -1085,11 +1082,8 @@ export default function CreateOrder() {
                                 </Box>
                               </TableCell>
                               <TableCell align="right">
-                                <TextField type="number" value={item.price}
-                                  onChange={e => {
-                                    const v = parseFloat(e.target.value);
-                                    if (!isNaN(v) && v >= 0) setItemPrice(item.cartKey, v);
-                                  }}
+                                <NumberField value={item.price}
+                                  onValueChange={v => { if (v >= 0) setItemPrice(item.cartKey, v); }}
                                   size="small" sx={{ width: 110 }}
                                   slotProps={{
                                     input: { startAdornment: <InputAdornment position="start"><Typography variant="caption" color="text.secondary">LKR</Typography></InputAdornment> },
@@ -1141,12 +1135,11 @@ export default function CreateOrder() {
                           noOptionsText="No packaging items"
                           sx={{ flex: 1 }}
                         />
-                        <TextField
-                          type="number"
+                        <NumberField
                           label="Qty"
                           size="small"
                           value={pkgQty}
-                          onChange={e => setPkgQty(Math.max(1, parseInt(e.target.value) || 1))}
+                          onValueChange={v => setPkgQty(Math.max(1, Math.trunc(v)))}
                           disabled={!selectedPkg}
                           sx={{ width: 72 }}
                           slotProps={{ htmlInput: { min: 1, step: 1 } }}
@@ -1180,8 +1173,8 @@ export default function CreateOrder() {
                                     <IconButton size="small" onClick={() => setPackagingItemQty(item.cartKey, item.quantity - 1)}>
                                       <RemoveIcon sx={{ fontSize: 14 }} />
                                     </IconButton>
-                                    <TextField type="number" value={item.quantity}
-                                      onChange={e => setPackagingItemQty(item.cartKey, parseInt(e.target.value) || 0)}
+                                    <NumberField value={item.quantity}
+                                      onValueChange={v => setPackagingItemQty(item.cartKey, Math.trunc(v))}
                                       size="small" sx={{ width: 48 }}
                                       slotProps={{ htmlInput: { style: { textAlign: 'center', padding: '4px' }, min: 1 } }}
                                     />
@@ -1191,8 +1184,8 @@ export default function CreateOrder() {
                                   </Box>
                                 </TableCell>
                                 <TableCell align="right">
-                                  <TextField type="number" value={item.price}
-                                    onChange={e => { const v = parseFloat(e.target.value); if (!isNaN(v) && v >= 0) setPackagingItemPrice(item.cartKey, v); }}
+                                  <NumberField value={item.price}
+                                    onValueChange={v => { if (v >= 0) setPackagingItemPrice(item.cartKey, v); }}
                                     size="small" sx={{ width: 100 }}
                                     slotProps={{
                                       input: { startAdornment: <InputAdornment position="start"><Typography variant="caption" color="text.secondary">LKR</Typography></InputAdornment> },

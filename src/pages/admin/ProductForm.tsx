@@ -14,6 +14,7 @@ import { HelpOutlined as HelpOutlineIcon } from '@mui/icons-material';
 import { adminGetAllProducts, adminAddProduct, adminUpdateProduct } from '../../services/admin';
 import { uploadProductImage, ImageUploadError, ACCEPT_ATTR } from '../../services/images';
 import type { Product, PriceTier, PackComponent } from '../../types';
+import NumberField from '../../components/NumberField';
 
 const NAVY = '#132040';
 
@@ -728,9 +729,9 @@ export default function ProductForm() {
                                 </TextField>
                               </TableCell>
                               <TableCell>
-                                <TextField
-                                  size="small" type="number" value={tier.price}
-                                  onChange={e => setTierField(i, 'price', parseFloat(e.target.value) || 0)}
+                                <NumberField
+                                  size="small" value={tier.price}
+                                  onValueChange={v => setTierField(i, 'price', v)}
                                   slotProps={{ htmlInput: { min: 0, step: 'any' } }}
                                   sx={{ width: 100 }}
                                   helperText={tier.isBulk ? 'Per unit' : 'Per pack'}
