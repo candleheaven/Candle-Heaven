@@ -1,4 +1,13 @@
+import {
+  collection, getDocs, doc, setDoc, addDoc, deleteDoc, updateDoc, increment,
+} from 'firebase/firestore';
+import { db } from './firebase';
 import type { Promotion, CartItem } from '../types';
+
+// Mock mode keeps promotions in localStorage (per-browser). Firebase mode uses the shared
+// `promotions` collection so admin edits (disable / delete) reach every customer.
+const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true' || !import.meta.env.VITE_FIREBASE_PROJECT_ID;
+const COLLECTION = 'promotions';
 
 const STORAGE_KEY = 'ch_promotions';
 const USAGE_KEY = 'ch_promo_usage';
@@ -81,7 +90,7 @@ function normalise(p: Partial<Promotion> & { id: string }): Promotion {
   } as Promotion;
 }
 
-function loadAll(): Promotion[] {
+function loadAllLocal(): Promotion[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) return (JSON.parse(raw) as Promotion[]).map(normalise);
@@ -92,10 +101,23 @@ function loadAll(): Promotion[] {
   }
 }
 
-function saveAll(promos: Promotion[]): void {
+function saveAllLocal(promos: Promotion[]): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(promos));
   } catch { /* storage quota */ }
+}
+
+async function loadAll(): Promise<Promotion[]> {
+  if (USE_MOCK) return loadAllLocal();
+  const snap = await getDocs(collection(db, COLLECTION));
+  return snap.docs.map(d => normalise({ ...(d.data() as Partial<Promotion>), id: d.id }));
+}
+
+/** Firestore payload — everything except the doc id. */
+function toDoc(p: Promotion): Omit<Promotion, 'id'> {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { id, ...rest } = p;
+  return rest;
 }
 
 function userUsageKey(promoId: string, userId: string) {
@@ -121,7 +143,7 @@ function incrementUserUsage(promoId: string, userId: string): void {
 }
 
 export async function getPromotions(): Promise<Promotion[]> {
-  await new Promise(r => setTimeout(r, 100));
+  if (USE_MOCK) await new Promise(r => setTimeout(r, 100));
   return loadAll();
 }
 
@@ -139,21 +161,37 @@ export async function getActivePromotions(): Promise<Promotion[]> {
 export async function savePromotion(
   promo: Omit<Promotion, 'id' | 'usageCount'> & { id?: string; usageCount?: number },
 ): Promise<Promotion> {
-  const all = loadAll();
+  if (!USE_MOCK) {
+    if (promo.id) {
+      const existing = (await loadAll()).find(p => p.id === promo.id);
+      const updated = normalise({ ...(existing ?? {}), ...promo, id: promo.id });
+      await setDoc(doc(db, COLLECTION, updated.id), toDoc(updated));
+      return updated;
+    }
+    const draft = normalise({ ...promo, id: '', usageCount: 0 });
+    const ref = await addDoc(collection(db, COLLECTION), toDoc(draft));
+    return { ...draft, id: ref.id };
+  }
+
+  const all = loadAllLocal();
   if (promo.id) {
     const idx = all.findIndex(p => p.id === promo.id);
     const updated = normalise({ ...(all[idx] ?? {}), ...promo });
     if (idx >= 0) all[idx] = updated; else all.push(updated);
-    saveAll(all);
+    saveAllLocal(all);
     return updated;
   }
   const newPromo = normalise({ ...promo, id: `promo-${Date.now()}`, usageCount: 0 });
-  saveAll([...all, newPromo]);
+  saveAllLocal([...all, newPromo]);
   return newPromo;
 }
 
 export async function deletePromotion(id: string): Promise<void> {
-  saveAll(loadAll().filter(p => p.id !== id));
+  if (!USE_MOCK) {
+    await deleteDoc(doc(db, COLLECTION, id));
+    return;
+  }
+  saveAllLocal(loadAllLocal().filter(p => p.id !== id));
 }
 
 /** Items from the cart that are eligible for this promo's target scope. */
@@ -193,12 +231,12 @@ export interface PromoValidationResult {
   error?: string;
 }
 
-export function validatePromoCode(
+export async function validatePromoCode(
   code: string,
   subtotal: number,
   opts: { userId?: string; orderCount?: number; items?: CartItem[] } = {},
-): PromoValidationResult {
-  const all = loadAll();
+): Promise<PromoValidationResult> {
+  const all = await loadAll();
   const promo = all.find(p => p.code.toUpperCase() === code.trim().toUpperCase());
 
   if (!promo) return { valid: false, error: 'Invalid promo code.' };
@@ -243,11 +281,17 @@ export function validatePromoCode(
 }
 
 export async function recordPromoUsage(promoId: string, userId?: string): Promise<void> {
-  const all = loadAll();
-  const idx = all.findIndex(p => p.id === promoId);
-  if (idx >= 0) {
-    all[idx] = { ...all[idx], usageCount: all[idx].usageCount + 1 };
-    saveAll(all);
+  if (!USE_MOCK) {
+    // firestore.rules lets non-admins bump usageCount by exactly +1 and nothing else.
+    await updateDoc(doc(db, COLLECTION, promoId), { usageCount: increment(1) });
+  } else {
+    const all = loadAllLocal();
+    const idx = all.findIndex(p => p.id === promoId);
+    if (idx >= 0) {
+      all[idx] = { ...all[idx], usageCount: all[idx].usageCount + 1 };
+      saveAllLocal(all);
+    }
   }
+  // Per-user usage is still tracked per-browser.
   if (userId) incrementUserUsage(promoId, userId);
 }

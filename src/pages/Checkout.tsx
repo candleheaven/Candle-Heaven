@@ -151,7 +151,7 @@ export default function Checkout() {
         const orders = await getMyOrders(user.uid);
         orderCount = orders.length;
       }
-      const result = validatePromoCode(promoInput, subtotal, { userId: user?.uid, orderCount, items });
+      const result = await validatePromoCode(promoInput, subtotal, { userId: user?.uid, orderCount, items });
       if (result.valid && result.promo) {
         setAppliedPromo(result.promo);
         setPromoInput('');
@@ -196,7 +196,8 @@ export default function Checkout() {
       });
 
       if (appliedPromo) {
-        await recordPromoUsage(appliedPromo.id, user?.uid);
+        // The order is already placed — a failed usage bump must not report the order as failed.
+        await recordPromoUsage(appliedPromo.id, user?.uid).catch(() => {});
       }
 
       let newBalance = pointsBalance;
